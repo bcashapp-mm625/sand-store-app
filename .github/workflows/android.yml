@@ -28,7 +28,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk out/SAND-$VER.apk
           echo "VER=$VER" >> $GITHUB_ENV
           norm() { tr -d ':' | tr 'a-f' 'A-F'; }
-          APP_SHA=$(keytool -printcert -jarfile out/SAND-$VER.apk 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APP_SHA=$("$APKSIGNER" verify --print-certs out/SAND-$VER.apk 2>/dev/null | grep -i 'SHA-256 digest' | head -1 | sed 's/.*digest: *//' | norm)
           KEY_SHA=$(keytool -list -v -keystore keys/$(grep '^storeFile=' keys/signing.properties | cut -d= -f2) \
             -storepass "$(grep '^storePassword=' keys/signing.properties | cut -d= -f2)" \
             -alias "$(grep '^alias=' keys/signing.properties | cut -d= -f2)" 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
@@ -38,7 +39,7 @@ jobs:
           BCASH_URL=$(curl -s https://api.github.com/repos/bcashapp-mm625/bcash-backend/releases/latest | grep browser_download_url | grep 'user.apk' | cut -d '"' -f4 || true)
           if [ -n "$BCASH_URL" ]; then
             curl -sL -o /tmp/bcash.apk "$BCASH_URL"
-            BCASH_SHA=$(keytool -printcert -jarfile /tmp/bcash.apk 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
+            BCASH_SHA=$("$APKSIGNER" verify --print-certs /tmp/bcash.apk 2>/dev/null | grep -i 'SHA-256 digest' | head -1 | sed 's/.*digest: *//' | norm)
             echo "B Cash APK cert SHA256: $BCASH_SHA"
             if [ -n "$BCASH_SHA" ] && [ "$APP_SHA" != "$BCASH_SHA" ]; then echo "APK signature differs from the latest B Cash release"; exit 1; fi
             echo "Signing certificate check: MATCH"
