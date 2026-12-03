@@ -1,0 +1,55 @@
+name: Android build
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/android.yml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bcashapp-mm625/bcash-keys
+          token: ${{ secrets.KEYS_PAT }}
+          path: keys
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.7 }
+      - run: gradle testDebugUnitTest assembleRelease --no-daemon
+      - name: Verify signing certificate matches the B Cash key
+        run: |
+          mkdir -p out
+          VER=$(grep -m1 versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          cp app/build/outputs/apk/release/app-release.apk out/SAND-$VER.apk
+          echo "VER=$VER" >> $GITHUB_ENV
+          norm() { tr -d ':' | tr 'a-f' 'A-F'; }
+          APP_SHA=$(keytool -printcert -jarfile out/SAND-$VER.apk 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
+          KEY_SHA=$(keytool -list -v -keystore keys/$(grep '^storeFile=' keys/signing.properties | cut -d= -f2) \
+            -storepass "$(grep '^storePassword=' keys/signing.properties | cut -d= -f2)" \
+            -alias "$(grep '^alias=' keys/signing.properties | cut -d= -f2)" 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
+          echo "APK cert SHA256:      $APP_SHA"
+          echo "Keystore cert SHA256: $KEY_SHA"
+          if [ -n "$KEY_SHA" ] && [ "$APP_SHA" != "$KEY_SHA" ]; then echo "APK signature does not match the B Cash keystore"; exit 1; fi
+          BCASH_URL=$(curl -s https://api.github.com/repos/bcashapp-mm625/bcash-backend/releases/latest | grep browser_download_url | grep 'user.apk' | cut -d '"' -f4 || true)
+          if [ -n "$BCASH_URL" ]; then
+            curl -sL -o /tmp/bcash.apk "$BCASH_URL"
+            BCASH_SHA=$(keytool -printcert -jarfile /tmp/bcash.apk 2>/dev/null | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: *//' | norm)
+            echo "B Cash APK cert SHA256: $BCASH_SHA"
+            if [ -n "$BCASH_SHA" ] && [ "$APP_SHA" != "$BCASH_SHA" ]; then echo "APK signature differs from the latest B Cash release"; exit 1; fi
+            echo "Signing certificate check: MATCH"
+          else
+            echo "No B Cash release APK found to compare against"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/*.apk
+      - name: Publish release
+        if: contains(github.event.head_commit.message, '[release]')
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: gh release create v$VER out/SAND-$VER.apk --target ${{ github.sha }} --title "سند v$VER" --notes "تطبيق سند للأندرويد — الإصدار $VER. يفتح متجر sand-store.vercel.app داخل التطبيق مع إشعارات لتحديثات الطلبات."
