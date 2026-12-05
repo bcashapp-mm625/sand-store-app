@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="brand_cream">#FFFAF2</color>
+  <color name="brand_gold">#B8873B</color>
+  <color name="brand_dark">#2B1A08</color>
+  <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/brand_cream</item>
+    <item name="android:statusBarColor">@color/brand_gold</item>
+    <item name="android:navigationBarColor">@color/brand_cream</item>
+    <item name="android:colorAccent">@color/brand_gold</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+</resources>
